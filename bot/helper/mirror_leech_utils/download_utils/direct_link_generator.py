@@ -9,7 +9,7 @@ from re import findall, match, search, sub
 from niquests import Session, post, get
 from niquests.adapters import HTTPAdapter
 from time import sleep, time
-from urllib.parse import parse_qs, quote, urlparse, urljoin
+from urllib.parse import parse_qs, quote, urlparse
 from niquests.packages.urllib3.util.retry import Retry
 from uuid import uuid4
 from base64 import b64decode, b64encode
@@ -518,86 +518,14 @@ def hubdrive(url):
 
 
 def gdflix(url):
-    with CurlSession(impersonate="chrome") as session:
-        res = session.get(url)
-        tree = HTML(res.text)
-        if "/pack/" in url:
-            host = f"https://{urlparse(str(res.url)).netloc}"
-            details = {
-                "contents": [],
-                "title": (tree.xpath("//title/text()") or [""])[0]
-                .split("|")[-1]
-                .strip(),
-                "total_size": 0,
-            }
-            for link in tree.xpath("//a[starts-with(@href, '/file/')]"):
-                name, _, size = " ".join(link.itertext()).strip().rpartition("[")
-                details["contents"].append(
-                    {
-                        "path": "",
-                        "filename": name.strip(),
-                        "url": gdflix(f"{host}{link.attrib['href']}"),
-                    }
-                )
-                details["total_size"] += speed_string_to_bytes(size.strip("] "))
-            if not details["contents"]:
-                raise DirectDownloadLinkException("ERROR: No files found in pack")
-            return details
-
-        instant = tree.xpath("//a[contains(., 'Instant DL')]/@href") or tree.xpath(
-            "//a[contains(@href, 'instadl') or contains(@href, 'busycdn')]/@href"
-        )
-        if not instant:
-            title = (tree.xpath("//title/text()") or [""])[0].strip()
-            body = res.text.lower()
-            hints = []
-            if "just a moment" in body or "cf-chl" in body or "challenge" in body:
-                hints.append("cloudflare-challenge")
-            if "attention required" in body or "access denied" in body:
-                hints.append("blocked")
-            if "login" in body and "instant" not in body:
-                hints.append("login-page")
-            links = [
-                " ".join(a.itertext()).strip()[:25]
-                for a in tree.xpath("//a[@href]")
-            ][:12]
-            debug = (
-                f"status={res.status_code} "
-                f"final_url={res.url} "
-                f"server={res.headers.get('server')} "
-                f"cf-ray={res.headers.get('cf-ray')} "
-                f"size={len(res.text)} "
-                f"title={title[:80]!r} "
-                f"hints={hints or 'none'} "
-                f"links={links} "
-                f"preview={res.text[:150]!r}"
-            )
-            print(f"[GDFLIX DEBUG] {debug}")
-            raise DirectDownloadLinkException(
-                f"ERROR: Instant DL link not found | {debug[:300]}"
-            )
-
-        link = urljoin(str(res.url), instant[0])
-        res2 = session.get(
-            link,
-            headers={"Referer": str(res.url)},
-            allow_redirects=False,
-        )
-        loc = res2.headers.get("location", "").strip()
-        if not loc:
-            debug = (
-                f"status={res2.status_code} "
-                f"server={res2.headers.get('server')} "
-                f"link={link[:80]} "
-                f"preview={res2.text[:150]!r}"
-            )
-            print(f"[GDFLIX DEBUG] {debug}")
-            raise DirectDownloadLinkException(
-                f"ERROR: File Not Found or Expired | {debug[:300]}"
-            )
-        if durl := parse_qs(urlparse(loc).query).get("url"):
-            return durl[0]
-        return loc
+    res = CurlSession(impersonate="chrome").get(
+        "https://gdflix-alpha.vercel.app/gdflix",
+        params={"url": url},
+        timeout=60,
+    ).json()
+    if "error" in res:
+        raise DirectDownloadLinkException(f"ERROR: {res['error']}")
+    return res["url"] if "url" in res else res
         
 
 def buzzheavier(url):
