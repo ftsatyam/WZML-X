@@ -9,7 +9,7 @@ from re import findall, match, search, sub
 from niquests import Session, post, get
 from niquests.adapters import HTTPAdapter
 from time import sleep, time
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, urlparse, urljoin
 from niquests.packages.urllib3.util.retry import Retry
 from uuid import uuid4
 from base64 import b64decode, b64encode
@@ -543,9 +543,16 @@ def gdflix(url):
             if not details["contents"]:
                 raise DirectDownloadLinkException("ERROR: No files found in pack")
             return details
-        if not (instant := tree.xpath("//a[contains(@href, 'instant')]/@href")):
+        if not (
+            instant := tree.xpath("//a[contains(., 'Instant DL')]/@href")
+            or tree.xpath("//a[contains(@href, 'instadl') or contains(@href, 'busycdn')]/@href")
+        ):
             raise DirectDownloadLinkException("ERROR: Instant DL link not found")
-        res = session.get(instant[0], allow_redirects=False)
+        res = session.get(
+            urljoin(str(res.url), instant[0]),
+            headers={"Referer": str(res.url)},
+            allow_redirects=False,
+        )
         if not (loc := res.headers.get("location", "").strip()):
             raise DirectDownloadLinkException("ERROR: File Not Found or Expired")
         if durl := parse_qs(urlparse(loc).query).get("url"):
