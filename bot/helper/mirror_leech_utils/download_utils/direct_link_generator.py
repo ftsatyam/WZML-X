@@ -519,7 +519,7 @@ def hubdrive(url):
 
 def gdflix(url):
     res = CurlSession(impersonate="chrome").get(
-        "https://gdflix-alpha.vercel.app/gdflix",
+        "https://thezake-beige.vercel.app/gdflix",
         params={"url": url},
         timeout=60,
     ).json()
