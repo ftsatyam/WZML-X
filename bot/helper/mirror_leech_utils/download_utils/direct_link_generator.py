@@ -522,7 +522,7 @@ def gdflix(url):
         res = session.get(url)
         tree = HTML(res.text)
         if "/pack/" in url:
-            host = f"https://{urlparse(res.url).netloc}"
+            host = f"https://{urlparse(str(res.url)).netloc}"
             details = {
                 "contents": [],
                 "title": (tree.xpath("//title/text()") or [""])[0]
@@ -543,22 +543,62 @@ def gdflix(url):
             if not details["contents"]:
                 raise DirectDownloadLinkException("ERROR: No files found in pack")
             return details
-        if not (
-            instant := tree.xpath("//a[contains(., 'Instant DL')]/@href")
-            or tree.xpath("//a[contains(@href, 'instadl') or contains(@href, 'busycdn')]/@href")
-        ):
-            raise DirectDownloadLinkException("ERROR: Instant DL link not found")
-        res = session.get(
-            urljoin(str(res.url), instant[0]),
+
+        instant = tree.xpath("//a[contains(., 'Instant DL')]/@href") or tree.xpath(
+            "//a[contains(@href, 'instadl') or contains(@href, 'busycdn')]/@href"
+        )
+        if not instant:
+            title = (tree.xpath("//title/text()") or [""])[0].strip()
+            body = res.text.lower()
+            hints = []
+            if "just a moment" in body or "cf-chl" in body or "challenge" in body:
+                hints.append("cloudflare-challenge")
+            if "attention required" in body or "access denied" in body:
+                hints.append("blocked")
+            if "login" in body and "instant" not in body:
+                hints.append("login-page")
+            links = [
+                " ".join(a.itertext()).strip()[:25]
+                for a in tree.xpath("//a[@href]")
+            ][:12]
+            debug = (
+                f"status={res.status_code} "
+                f"final_url={res.url} "
+                f"server={res.headers.get('server')} "
+                f"cf-ray={res.headers.get('cf-ray')} "
+                f"size={len(res.text)} "
+                f"title={title[:80]!r} "
+                f"hints={hints or 'none'} "
+                f"links={links} "
+                f"preview={res.text[:150]!r}"
+            )
+            print(f"[GDFLIX DEBUG] {debug}")
+            raise DirectDownloadLinkException(
+                f"ERROR: Instant DL link not found | {debug[:300]}"
+            )
+
+        link = urljoin(str(res.url), instant[0])
+        res2 = session.get(
+            link,
             headers={"Referer": str(res.url)},
             allow_redirects=False,
         )
-        if not (loc := res.headers.get("location", "").strip()):
-            raise DirectDownloadLinkException("ERROR: File Not Found or Expired")
+        loc = res2.headers.get("location", "").strip()
+        if not loc:
+            debug = (
+                f"status={res2.status_code} "
+                f"server={res2.headers.get('server')} "
+                f"link={link[:80]} "
+                f"preview={res2.text[:150]!r}"
+            )
+            print(f"[GDFLIX DEBUG] {debug}")
+            raise DirectDownloadLinkException(
+                f"ERROR: File Not Found or Expired | {debug[:300]}"
+            )
         if durl := parse_qs(urlparse(loc).query).get("url"):
             return durl[0]
         return loc
-
+        
 
 def buzzheavier(url):
     """
