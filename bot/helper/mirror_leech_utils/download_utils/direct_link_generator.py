@@ -431,7 +431,7 @@ def hdhub4u(url):
     with CurlSession(impersonate="chrome") as session:
         try:
             res = session.get(
-                "https://gdflix-alpha.vercel.app/4khdhub",
+                "https://gdflix.the-zake.workers.dev/4khdhub",
                 params={"url": url},
                 timeout=60,
             ).json()
