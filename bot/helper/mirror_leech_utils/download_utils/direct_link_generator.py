@@ -330,6 +330,8 @@ def direct_link_generator(link):
         ]
     ):
         return linkBox(link)
+    elif any(x in domain for x in ["4khdhub", "hdds.pro"]):
+        return hdhub4u(link)
     elif is_share_link(link):
         return filepress(link) if "filepress" in domain else sharer_scraper(link)
     elif any(
@@ -423,6 +425,21 @@ def transfer_it(url):
     if "userstorage" not in (durl := res.headers.get("location", "")):
         raise DirectDownloadLinkException("ERROR: File Expired or File Not Found")
     return durl
+
+
+def hdhub4u(url):
+    with CurlSession(impersonate="chrome") as session:
+        try:
+            res = session.get(
+                "https://gdflix-alpha.vercel.app/4khdhub",
+                params={"url": url},
+                timeout=60,
+            ).json()
+        except Exception as e:
+            raise DirectDownloadLinkException(f"ERROR: {e}")
+    if "error" in res:
+        raise DirectDownloadLinkException(f"ERROR: {res['error']}")
+    return res["url"] if "url" in res else res
 
 
 def _hubcloud_links(session, url):
