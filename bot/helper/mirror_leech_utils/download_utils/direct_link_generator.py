@@ -437,9 +437,26 @@ def hdhub4u(url):
             ).json()
         except Exception as e:
             raise DirectDownloadLinkException(f"ERROR: {e}")
+
     if "error" in res:
         raise DirectDownloadLinkException(f"ERROR: {res['error']}")
-    return res["url"] if "url" in res else res
+
+    if "url" in res:
+        return res["url"]
+
+    items = [c for c in res.get("contents", []) if c.get("url")]
+    if not items:
+        raise DirectDownloadLinkException("ERROR: No direct links found")
+
+    def score(item):
+        text = item.get("filename", "").lower()
+        m = re.search(r"(2160|1080|720|480|360)p", text)
+        if m:
+            return int(m.group(1))
+        return 2160 if "4k" in text else 0
+
+    best = max(items, key=score)
+    return best["url"]
 
 
 def _hubcloud_links(session, url):
