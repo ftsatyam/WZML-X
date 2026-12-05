@@ -1,3 +1,4 @@
+import re
 from cloudscraper import create_scraper
 from functools import lru_cache
 from hashlib import sha256
