@@ -333,6 +333,8 @@ def direct_link_generator(link):
         return linkBox(link)
     elif any(x in domain for x in ["4khdhub", "hdds.pro"]):
         return hdhub4u(link)
+    elif any(x in domain for x in ["1tamilmv", "cyberloom", "messycloud"]):
+        return tamilmv(link)
     elif is_share_link(link):
         return filepress(link) if "filepress" in domain else sharer_scraper(link)
     elif any(
@@ -458,6 +460,37 @@ def hdhub4u(url):
 
     best = max(items, key=score)
     return best["url"]
+
+
+def tamilmv(url):
+    with CurlSession(impersonate="chrome") as session:
+        try:
+            res = session.get(
+                "https://gdflix.the-zake.workers.dev/tamilmv",
+                params={"url": url},
+                timeout=90,
+            ).json()
+        except Exception as e:
+            raise DirectDownloadLinkException(f"ERROR: {e}")
+
+    if "error" in res:
+        raise DirectDownloadLinkException(f"ERROR: {res['error']}")
+
+    if "url" in res:
+        return res["url"]
+
+    items = [c for c in res.get("contents", []) if c.get("url")]
+    if not items:
+        raise DirectDownloadLinkException("ERROR: No direct links found")
+
+    units = {"MB": 1, "GB": 1024, "TB": 1024 * 1024}
+
+    def score(item):
+        text = item.get("filename", "")
+        m = re.search(r"(\d+(?:\.\d+)?)\s*(GB|MB|TB)\b", text, re.I)
+        return float(m.group(1)) * units[m.group(2).upper()] if m else 0
+
+    return max(items, key=score)["url"]
 
 
 def _hubcloud_links(session, url):
